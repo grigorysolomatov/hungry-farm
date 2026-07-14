@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Farmer's Feast — Feed the Farm</title>
+<style>
+  :root { --gold:#f5c451; --green:#5bbd5b; --red:#e24b4b; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { height:100%; overflow:hidden; background:#2a1d12; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-user-select:none; user-select:none;
+    -webkit-tap-highlight-color:transparent;
+    touch-action:none;
+  }
+  #game { position:fixed; inset:0; display:block; cursor:none; }
+
+  /* ---- HUD ---- */
+  #hud {
+    position:fixed; top:0; left:0; right:0;
+    display:flex; gap:10px; align-items:center; justify-content:center;
+    padding:10px 12px; pointer-events:none; flex-wrap:wrap;
+    font-weight:700;
+  }
+  .pill {
+    background:rgba(24,16,9,.72); color:#fff;
+    backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+    border:1px solid rgba(255,255,255,.12);
+    border-radius:999px; padding:8px 16px;
+    display:flex; align-items:center; gap:8px;
+    box-shadow:0 6px 20px rgba(0,0,0,.35);
+    font-size:15px; white-space:nowrap;
+  }
+  .pill .lbl { color:#c9b79c; font-weight:600; font-size:12px; letter-spacing:.04em; text-transform:uppercase; }
+  .pill .val { color:#fff; font-variant-numeric:tabular-nums; }
+  #hayPill.have { background:linear-gradient(120deg,#8a5a1e,#c98a2e); border-color:rgba(255,220,150,.5); }
+
+  /* ---- Overlays ---- */
+  .overlay {
+    position:fixed; inset:0; z-index:20;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; padding:24px; gap:18px;
+    background:radial-gradient(120% 120% at 50% 30%, rgba(30,20,10,.55), rgba(12,8,4,.9));
+    backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px);
+    color:#fff;
+  }
+  .overlay.hidden, #hud.hidden { display:none; }
+  .overlay h1 { font-size:clamp(34px,8vw,64px); letter-spacing:-.02em; text-shadow:0 4px 18px rgba(0,0,0,.6); }
+  .overlay h1 .sub { display:block; font-size:.4em; font-weight:600; color:var(--gold); letter-spacing:.02em; margin-top:6px; }
+  .card {
+    background:rgba(20,13,7,.66); border:1px solid rgba(255,255,255,.12);
+    border-radius:20px; padding:22px 26px; max-width:440px;
+    box-shadow:0 16px 50px rgba(0,0,0,.5);
+  }
+  .card p { color:#e7dccb; font-size:16px; line-height:1.55; font-weight:500; }
+  .card ul { text-align:left; margin:12px auto 0; max-width:340px; color:#d8cbb5; font-size:15px; line-height:1.7; list-style:none; }
+  .card li { padding-left:26px; position:relative; }
+  .card li::before { content:attr(data-i); position:absolute; left:0; }
+  .btn {
+    pointer-events:auto; cursor:pointer;
+    background:linear-gradient(180deg,#f5c451,#e0a331); color:#3a2408;
+    border:none; border-radius:999px; padding:16px 40px;
+    font-size:19px; font-weight:800; letter-spacing:.01em;
+    box-shadow:0 8px 24px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.5);
+    transition:transform .08s ease, filter .15s ease;
+  }
+  .btn:hover { filter:brightness(1.05); }
+  .btn:active { transform:scale(.96); }
+  #gameOverStat { color:var(--gold); font-weight:800; font-size:22px; }
+
+  /* ---- Level banner ---- */
+  #banner {
+    position:fixed; top:34%; left:50%; transform:translate(-50%,-50%) scale(.8);
+    z-index:15; pointer-events:none; opacity:0;
+    font-size:clamp(30px,7vw,58px); font-weight:900; color:#fff;
+    text-shadow:0 4px 24px rgba(0,0,0,.7), 0 0 40px rgba(245,196,81,.5);
+    transition:opacity .3s ease, transform .3s cubic-bezier(.2,1.4,.4,1);
+  }
+  #banner.show { opacity:1; transform:translate(-50%,-50%) scale(1); }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="hidden">
+  <div class="pill"><span class="lbl">Level</span><span class="val" id="lvlVal">1</span></div>
+  <div class="pill"><span class="lbl">Next in</span><span class="val" id="timeVal">60s</span></div>
+  <div class="pill"><span class="lbl">Animals</span><span class="val" id="animVal">3</span></div>
+  <div class="pill" id="hayPill"><span id="hayIcon">🌾</span><span class="val" id="hayVal">No hay</span></div>
+</div>
+
+<div id="banner"></div>
+
+<!-- Start screen -->
+<div class="overlay" id="startScreen">
+  <h1>Farmer's Feast<span class="sub">Keep every animal fed</span></h1>
+  <div class="card">
+    <p>Guide the farmer with your <b>mouse</b> or <b>finger</b>. Grab hay, feed the herd, don't let anyone starve.</p>
+    <ul>
+      <li data-i="🌾">Touch the <b>haystack</b> to pick up one hay bale.</li>
+      <li data-i="🐮">Touch a hungry animal to <b>fully refill</b> its hunger.</li>
+      <li data-i="⚠️">Bars turn red when an animal is <b>starving</b>.</li>
+      <li data-i="⏱️">Survive <b>60s</b> to advance — each level adds an animal.</li>
+    </ul>
+  </div>
+  <button class="btn" id="startBtn">Start Farming</button>
+</div>
+
+<!-- Game over screen -->
+<div class="overlay hidden" id="gameOverScreen">
+  <h1>Game Over<span class="sub" id="deathMsg">An animal starved</span></h1>
+  <div class="card">
+    <p>You kept the farm running through</p>
+    <p id="gameOverStat">Level 1</p>
+  </div>
+  <button class="btn" id="restartBtn">Try Again</button>
+</div>
+
+<script>
+"use strict";
+
+// ---------------------------------------------------------------- Assets
+const SRC = {
+  floor:  "assets/floor.jpg",
+  farmer: "assets/farmer.png",
+  hay:    "assets/hay.png",
+  cow:    "assets/cow.png",
+  horse:  "assets/horse.png",
+  sheep:  "assets/sheep.png",
+};
+const IMG = {};
+
+// Per-type on-screen height (px) and natural facing direction.
+// faceRight=true means the source art points to the right.
+const TYPES = {
+  cow:   { h:130, faceRight:false },
+  horse: { h:120, faceRight:true  },
+  sheep: { h:95,  faceRight:true  },
+};
+const TYPE_KEYS = ["cow", "horse", "sheep"];
+
+// ---------------------------------------------------------------- Tunables
+const DEPLETE_TIME = 20;     // seconds for a full hunger bar to empty
+const LEVEL_TIME   = 60;     // seconds to survive per level
+const DANGER       = 50;     // % below which an animal is "dangerously hungry"
+const FARMER_H     = 115;    // farmer on-screen height
+const HAYSTACK_H   = 120;    // haystack on-screen height
+const FARMER_SPEED = 480;    // px/sec the farmer moves toward the pointer
+
+// ---------------------------------------------------------------- State
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+let W = 0, H = 0, DPR = 1;
+const PLAY_TOP = 70;         // reserved HUD strip at the top
+
+let state = "start";         // start | playing | over
+let animals = [];
+let level = 1;
+let levelTimeLeft = LEVEL_TIME;
+let deadAnimal = null;
+let lastT = 0;
+
+const farmer = { x:0, y:0, tx:0, ty:0, r:34, hasHay:false, flip:false };
+const haystack = { x:0, y:0, w:0, h:HAYSTACK_H, r:60 };
+const pointer = { x:0, y:0, active:false };
+
+// ---------------------------------------------------------------- Sizing
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width  = Math.round(W * DPR);
+  canvas.height = Math.round(H * DPR);
+  canvas.style.width = W + "px";
+  canvas.style.height = H + "px";
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  placeHaystack();
+}
+function placeHaystack() {
+  const img = IMG.hay;
+  const ar = img ? img.width / img.height : 1;
+  haystack.h = HAYSTACK_H;
+  haystack.w = HAYSTACK_H * ar;
+  haystack.x = W * 0.5;
+  haystack.y = Math.max(PLAY_TOP + haystack.h * 0.5 + 20, H * 0.5);
+  haystack.r = Math.min(haystack.w, haystack.h) * 0.44;
+}
+
+// ---------------------------------------------------------------- Animals
+function makeAnimal(type) {
+  const def = TYPES[type];
+  const img = IMG[type];
+  const ar = img.width / img.height;
+  const h = def.h;
+  const w = h * ar;
+  const r = h * 0.34;
+  const margin = r + 8;
+  return {
+    type, img, w, h, r,
+    x: margin + Math.random() * (W - margin * 2),
+    y: PLAY_TOP + margin + Math.random() * (H - PLAY_TOP - margin * 2),
+    heading: Math.random() * Math.PI * 2,
+    speed: 32 + Math.random() * 34,
+    turnIn: 0.6 + Math.random() * 2,
+    hunger: 100,
+    alive: true,
+    flip: def.faceRight,      // starts facing forward-ish
+    facePad: def.faceRight,
+    feedFlash: 0,
+    bornFlash: 0.6,
+  };
+}
+
+function startLevel(n) {
+  level = n;
+  levelTimeLeft = LEVEL_TIME;
+  if (n === 1) {
+    animals = TYPE_KEYS.map(makeAnimal);
+  } else {
+    const a = makeAnimal(TYPE_KEYS[(Math.random() * TYPE_KEYS.length) | 0]);
+    animals.push(a);
+  }
+  updateHUD();
+}
+
+// ---------------------------------------------------------------- Game flow
+function beginGame() {
+  document.getElementById("startScreen").classList.add("hidden");
+  document.getElementById("gameOverScreen").classList.add("hidden");
+  document.getElementById("hud").classList.remove("hidden");
+  animals = [];
+  deadAnimal = null;
+  farmer.x = farmer.tx = W * 0.5;
+  farmer.y = farmer.ty = H * 0.72;
+  farmer.hasHay = false;
+  pointer.active = false;
+  startLevel(1);
+  state = "playing";
+  showBanner("Level 1");
+}
+
+function gameOver(animal) {
+  state = "over";
+  deadAnimal = animal;
+  const nm = { cow:"cow", horse:"horse", sheep:"sheep" }[animal.type];
+  document.getElementById("deathMsg").textContent = `Your ${nm} starved`;
+  document.getElementById("gameOverStat").textContent =
+    `Level ${level} · ${animals.length} animal${animals.length!==1?"s":""}`;
+  // small delay so the death marker is visible before the overlay
+  setTimeout(() => {
+    document.getElementById("gameOverScreen").classList.remove("hidden");
+    document.getElementById("hud").classList.add("hidden");
+  }, 900);
+}
+
+let bannerTimer = null;
+function showBanner(text) {
+  const b = document.getElementById("banner");
+  b.textContent = text;
+  b.classList.add("show");
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => b.classList.remove("show"), 1400);
+}
+
+function updateHUD() {
+  document.getElementById("lvlVal").textContent = level;
+  document.getElementById("timeVal").textContent = Math.ceil(levelTimeLeft) + "s";
+  document.getElementById("animVal").textContent = animals.length;
+  const pill = document.getElementById("hayPill");
+  document.getElementById("hayVal").textContent = farmer.hasHay ? "Ready!" : "No hay";
+  pill.classList.toggle("have", farmer.hasHay);
+}
+
+// ---------------------------------------------------------------- Update
+function update(dt) {
+  if (state !== "playing") return;
+
+  // Farmer chases pointer
+  if (pointer.active) { farmer.tx = pointer.x; farmer.ty = pointer.y; }
+  const dx = farmer.tx - farmer.x, dy = farmer.ty - farmer.y;
+  const dist = Math.hypot(dx, dy);
+  const step = FARMER_SPEED * dt;
+  if (dist > 1) {
+    const m = Math.min(step, dist) / dist;
+    farmer.x += dx * m;
+    farmer.y += dy * m;
+    if (Math.abs(dx) > 2) farmer.flip = dx < 0; // farmer art faces left
+  }
+  farmer.x = clamp(farmer.x, 20, W - 20);
+  farmer.y = clamp(farmer.y, PLAY_TOP + 10, H - 10);
+
+  // Pick up hay
+  if (!farmer.hasHay && circHit(farmer, haystack)) {
+    farmer.hasHay = true;
+    updateHUD();
+  }
+
+  // Animals
+  const depleteRate = 100 / DEPLETE_TIME;
+  for (const a of animals) {
+    if (!a.alive) continue;
+
+    // random walk
+    a.turnIn -= dt;
+    if (a.turnIn <= 0) {
+      a.heading += (Math.random() - 0.5) * 1.6;
+      a.turnIn = 0.6 + Math.random() * 2.2;
+    }
+    a.x += Math.cos(a.heading) * a.speed * dt;
+    a.y += Math.sin(a.heading) * a.speed * dt;
+
+    // bounce off edges of the play field
+    const m = a.r;
+    if (a.x < m) { a.x = m; a.heading = Math.PI - a.heading; }
+    if (a.x > W - m) { a.x = W - m; a.heading = Math.PI - a.heading; }
+    if (a.y < PLAY_TOP + m) { a.y = PLAY_TOP + m; a.heading = -a.heading; }
+    if (a.y > H - m) { a.y = H - m; a.heading = -a.heading; }
+
+    // face travel direction
+    const vx = Math.cos(a.heading);
+    if (Math.abs(vx) > 0.15) a.flip = a.facePad ? vx < 0 : vx > 0;
+
+    // hunger drains
+    a.hunger -= depleteRate * dt;
+    if (a.feedFlash > 0) a.feedFlash -= dt;
+    if (a.bornFlash > 0) a.bornFlash -= dt;
+
+    // feeding
+    if (farmer.hasHay && circHit(farmer, a) && a.hunger < 99.5) {
+      a.hunger = 100;
+      a.feedFlash = 0.6;
+      farmer.hasHay = false;
+      updateHUD();
+    }
+
+    // death
+    if (a.hunger <= 0) {
+      a.hunger = 0;
+      a.alive = false;
+      gameOver(a);
+      return;
+    }
+  }
+
+  // Level timer
+  levelTimeLeft -= dt;
+  if (levelTimeLeft <= 0) {
+    startLevel(level + 1);
+    showBanner("Level " + level + "!");
+  }
+  updateHUD();
+}
+
+// ---------------------------------------------------------------- Draw
+let floorPattern = null;
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // floor
+  if (floorPattern) {
+    ctx.fillStyle = floorPattern;
+    ctx.fillRect(0, 0, W, H);
+  } else {
+    ctx.fillStyle = "#5b4126";
+    ctx.fillRect(0, 0, W, H);
+  }
+  // warm darkening + vignette for contrast
+  ctx.fillStyle = "rgba(30,18,8,0.28)";
+  ctx.fillRect(0, 0, W, H);
+  const vg = ctx.createRadialGradient(W/2, H/2, Math.min(W,H)*0.3, W/2, H/2, Math.max(W,H)*0.75);
+  vg.addColorStop(0, "rgba(0,0,0,0)");
+  vg.addColorStop(1, "rgba(0,0,0,0.45)");
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, W, H);
+
+  // haystack
+  drawShadow(haystack.x, haystack.y + haystack.h * 0.42, haystack.w * 0.42, haystack.h * 0.14);
+  if (IMG.hay) {
+    drawSprite(IMG.hay, haystack.x, haystack.y, haystack.w, haystack.h, false);
+  }
+  // "grab hay" hint ring when empty-handed and near
+  if (state === "playing" && !farmer.hasHay) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(245,196,81,0.55)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 8]);
+    ctx.beginPath();
+    ctx.arc(haystack.x, haystack.y, haystack.r + 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // animals (sorted by y for depth)
+  const drawList = animals.slice().sort((p, q) => p.y - q.y);
+  for (const a of drawList) {
+    const top = a.y - a.h / 2;
+
+    drawShadow(a.x, a.y + a.h * 0.44, a.w * 0.4, a.h * 0.12);
+
+    ctx.save();
+    // dead animal: red tint via desaturated red overlay handled after
+    if (!a.alive) ctx.globalAlpha = 1;
+    drawSprite(a.img, a.x, a.y, a.w, a.h, a.flip);
+    ctx.restore();
+
+    if (!a.alive) {
+      // clear death marker
+      ctx.save();
+      ctx.globalCompositeOperation = "source-atop"; // not needed; draw marks over
+      ctx.restore();
+      drawDeathMarker(a, top);
+      continue;
+    }
+
+    // feed flash (green glow)
+    if (a.feedFlash > 0) {
+      ctx.save();
+      ctx.globalAlpha = a.feedFlash;
+      ctx.strokeStyle = "#7dff7d";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, a.r + 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    drawHungerBar(a, top);
+  }
+
+  // farmer (always on top)
+  if (state === "playing") {
+    drawShadow(farmer.x, farmer.y + FARMER_H * 0.44, FARMER_H * 0.3, FARMER_H * 0.1);
+    const img = IMG.farmer;
+    const fw = FARMER_H * (img.width / img.height);
+    // carrying-hay glow
+    if (farmer.hasHay) {
+      ctx.save();
+      ctx.shadowColor = "rgba(245,196,81,0.9)";
+      ctx.shadowBlur = 22;
+      drawSprite(img, farmer.x, farmer.y, fw, FARMER_H, farmer.flip);
+      ctx.restore();
+      // hay badge
+      const bx = farmer.x, by = farmer.y - FARMER_H * 0.55;
+      ctx.save();
+      ctx.font = "22px system-ui";
+      ctx.textAlign = "center";
+      ctx.fillText("🌾", bx, by);
+      ctx.restore();
+    } else {
+      drawSprite(img, farmer.x, farmer.y, fw, FARMER_H, farmer.flip);
+    }
+  }
+}
+
+function drawSprite(img, cx, cy, w, h, flip) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (flip) ctx.scale(-1, 1);
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  ctx.restore();
+}
+
+function drawShadow(cx, cy, rx, ry) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(1, ry / rx);
+  ctx.beginPath();
+  ctx.arc(0, 0, rx, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(0,0,0,0.28)";
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawHungerBar(a, top) {
+  const bw = Math.max(52, a.w * 0.62);
+  const bh = 9;
+  const bx = a.x - bw / 2;
+  const by = top - 20;
+  const pct = Math.max(0, a.hunger) / 100;
+  const danger = a.hunger < DANGER;
+
+  // track
+  roundRect(bx - 2, by - 2, bw + 4, bh + 4, 6);
+  ctx.fillStyle = "rgba(15,10,5,0.72)";
+  ctx.fill();
+
+  // fill color
+  let col;
+  if (a.hunger < DANGER) col = "#e24b4b";
+  else if (a.hunger < 75) col = "#f0b429";
+  else col = "#5bbd5b";
+
+  // pulsing when in danger
+  if (danger) {
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 130);
+    ctx.save();
+    ctx.shadowColor = "rgba(226,75,75," + (0.4 + pulse * 0.6) + ")";
+    ctx.shadowBlur = 10 + pulse * 8;
+    roundRect(bx, by, bw * pct, bh, 4);
+    ctx.fillStyle = col;
+    ctx.fill();
+    ctx.restore();
+  } else {
+    roundRect(bx, by, bw * pct, bh, 4);
+    ctx.fillStyle = col;
+    ctx.fill();
+  }
+
+  // danger warning icon
+  if (danger) {
+    ctx.save();
+    ctx.font = "18px system-ui";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const yoff = Math.sin(performance.now() / 200) * 2;
+    ctx.fillText("⚠️", a.x, by - 16 + yoff);
+    ctx.restore();
+  }
+}
+
+function drawDeathMarker(a, top) {
+  // red tint box over the sprite
+  ctx.save();
+  ctx.globalAlpha = 0.4;
+  ctx.fillStyle = "#e24b4b";
+  ctx.fillRect(a.x - a.w/2, a.y - a.h/2, a.w, a.h);
+  ctx.restore();
+
+  // big X
+  ctx.save();
+  ctx.strokeStyle = "#ff3b3b";
+  ctx.lineWidth = 8;
+  ctx.lineCap = "round";
+  const s = a.r * 0.9;
+  ctx.beginPath();
+  ctx.moveTo(a.x - s, a.y - s); ctx.lineTo(a.x + s, a.y + s);
+  ctx.moveTo(a.x + s, a.y - s); ctx.lineTo(a.x - s, a.y + s);
+  ctx.stroke();
+  ctx.restore();
+
+  // label
+  ctx.save();
+  ctx.font = "800 18px system-ui";
+  ctx.textAlign = "center";
+  const label = "STARVED";
+  const lw = ctx.measureText(label).width + 20;
+  roundRect(a.x - lw/2, top - 30, lw, 24, 12);
+  ctx.fillStyle = "#b81d1d";
+  ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.fillText(label, a.x, top - 12);
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- Helpers
+function roundRect(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+function circHit(o1, o2) {
+  return Math.hypot(o1.x - o2.x, o1.y - o2.y) < (o1.r + o2.r);
+}
+
+// ---------------------------------------------------------------- Loop
+function frame(t) {
+  const dt = Math.min(0.05, (t - lastT) / 1000 || 0);
+  lastT = t;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+// ---------------------------------------------------------------- Input
+function toLocal(e) {
+  const r = canvas.getBoundingClientRect();
+  pointer.x = e.clientX - r.left;
+  pointer.y = e.clientY - r.top;
+  pointer.active = true;
+}
+canvas.addEventListener("pointermove", (e) => { toLocal(e); }, { passive:false });
+canvas.addEventListener("pointerdown", (e) => { toLocal(e); e.preventDefault(); }, { passive:false });
+window.addEventListener("resize", resize);
+
+document.getElementById("startBtn").addEventListener("click", beginGame);
+document.getElementById("restartBtn").addEventListener("click", beginGame);
+
+// ---------------------------------------------------------------- Boot
+function loadImages() {
+  const keys = Object.keys(SRC);
+  let loaded = 0;
+  return new Promise((resolve) => {
+    keys.forEach((k) => {
+      const img = new Image();
+      img.onload = img.onerror = () => {
+        IMG[k] = img;
+        if (++loaded === keys.length) resolve();
+      };
+      img.src = SRC[k];
+    });
+  });
+}
+
+loadImages().then(() => {
+  resize();
+  try { floorPattern = ctx.createPattern(IMG.floor, "repeat"); } catch (e) { floorPattern = null; }
+  requestAnimationFrame(frame);
+});
+</script>
+</body>
+</html>
