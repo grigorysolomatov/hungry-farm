@@ -86,7 +86,7 @@
 <div id="hud" class="hidden">
   <div class="pill"><span class="lbl">Level</span><span class="val" id="lvlVal">1</span></div>
   <div class="pill"><span class="lbl">Next in</span><span class="val" id="timeVal">60s</span></div>
-  <div class="pill"><span class="lbl">Animals</span><span class="val" id="animVal">1</span></div>
+  <div class="pill"><span class="lbl">Animals</span><span class="val" id="animVal">3</span></div>
   <div class="pill" id="hayPill"><span id="hayIcon">🌾</span><span class="val" id="hayVal">No hay</span></div>
 </div>
 
@@ -217,7 +217,7 @@ function startLevel(n) {
   levelTimeLeft = LEVEL_TIME;
   const randType = () => TYPE_KEYS[(Math.random() * TYPE_KEYS.length) | 0];
   if (n === 1) {
-    animals = [makeAnimal(randType())];
+    animals = TYPE_KEYS.map(makeAnimal);
   } else {
     animals.push(makeAnimal(randType()));
   }
@@ -285,7 +285,7 @@ function update(dt) {
     const m = Math.min(step, dist) / dist;
     farmer.x += dx * m;
     farmer.y += dy * m;
-    if (Math.abs(dx) > 2) farmer.flip = dx < 0; // farmer art faces left
+    if (Math.abs(dx) > 2) farmer.flip = dx > 0; // farmer art faces left; flip to face right
   }
   farmer.x = clamp(farmer.x, 20, W - 20);
   farmer.y = clamp(farmer.y, PLAY_TOP + 10, H - 10);
