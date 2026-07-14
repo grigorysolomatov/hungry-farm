@@ -440,12 +440,18 @@ function draw() {
       ctx.shadowBlur = 22;
       drawSprite(img, farmer.x, farmer.y, fw, FARMER_H, farmer.flip);
       ctx.restore();
-      // hay badge
-      const bx = farmer.x, by = farmer.y - FARMER_H * 0.55;
+      // small hay bale carried above the farmer's head
+      const hayImg = IMG.hay;
+      const hayH = FARMER_H * 0.44;
+      const hayW = hayH * (hayImg.width / hayImg.height);
+      const bob = Math.sin(performance.now() / 260) * 2;
+      const hy = farmer.y - FARMER_H * 0.5 - hayH * 0.4 + bob;
+      // soft shadow so it reads as a distinct object
       ctx.save();
-      ctx.font = "22px system-ui";
-      ctx.textAlign = "center";
-      ctx.fillText("🌾", bx, by);
+      ctx.shadowColor = "rgba(0,0,0,0.35)";
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetY = 3;
+      drawSprite(hayImg, farmer.x, hy, hayW, hayH, false);
       ctx.restore();
     } else {
       drawSprite(img, farmer.x, farmer.y, fw, FARMER_H, farmer.flip);
